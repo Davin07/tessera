@@ -326,17 +326,23 @@ internal class PigmentSurface(
                 var r = density[at].toInt() and 0xFF
                 var g = density[at + 1].toInt() and 0xFF
                 var b = density[at + 2].toInt() and 0xFF
-                val maskHere = maskPixels[rowM + x] ushr 24
                 // The tape edge: a wash runs to the border of the paper.
                 // Sweeps stop short of it by a brush width and their caps
                 // leave cusps no water would leave, because on a taped
                 // sheet the water is held by the tape, not by the brush.
-                if (maskHere == 0 && cb >= 96) {
+                // Keyed on pigment, not on the mask: the tooth erosion
+                // leaves bare pixels that still carry mask alpha, and that
+                // was the row of paper teeth down the painted border.
+                if (r == 0 && g == 0 && b == 0 && cb >= 48) {
                     val px = x0 + x
                     val py = y0 + y
                     val border = minOf(minOf(px, py), minOf(side - 1 - px, side - 1 - py))
                     if (border <= 14) {
-                        val weight = ((15 - border) * 24).coerceAtMost(255)
+                        val weight = if (border <= 8) {
+                            200 + (8 - border) * 7
+                        } else {
+                            (14 - border) * 24
+                        }.coerceAtMost(255)
                         r += ((baseR - r) * weight) shr 8
                         g += ((baseG - g) * weight) shr 8
                         b += ((baseB - b) * weight) shr 8

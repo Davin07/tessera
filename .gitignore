@@ -11,3 +11,8 @@ captures/
 
 # Local capture set, not part of the source
 /screenshots/
+
+# Release signing: never committed
+signing.properties
+*.jks
+*.keystore
