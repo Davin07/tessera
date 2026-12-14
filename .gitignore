@@ -1,0 +1,13 @@
+*.iml
+.gradle/
+local.properties
+/.idea/
+build/
+app/build/
+captures/
+*.apk
+.externalNativeBuild/
+.cxx/
+
+# Local capture set, not part of the source
+/screenshots/

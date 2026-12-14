@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The launcher mark, cropped to its own block (45.6 square) so a splash
+     can draw it at any size without the adaptive icon's safe-zone padding. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="46dp"
+    android:height="46dp"
+    android:viewportWidth="46"
+    android:viewportHeight="46">
+
+    <group android:translateX="-30.4" android:translateY="-30.4">
+        <group android:translateX="31.2" android:translateY="31.2">
+            <path
+                android:fillColor="#E6D8BB"
+                android:pathData="M1.6,0 H12 A1.6,1.6 0 0 1 13.6,1.6 V12 A1.6,1.6 0 0 1 12,13.6 H1.6 A1.6,1.6 0 0 1 0,12 V1.6 A1.6,1.6 0 0 1 1.6,0 Z" />
+        </group>
+        <group android:translateX="47.2" android:translateY="31.2">
+            <path
+                android:fillColor="#C2A87F"
+                android:pathData="M1.6,0 H12 A1.6,1.6 0 0 1 13.6,1.6 V12 A1.6,1.6 0 0 1 12,13.6 H1.6 A1.6,1.6 0 0 1 0,12 V1.6 A1.6,1.6 0 0 1 1.6,0 Z" />
+        </group>
+        <group android:translateX="63.2" android:translateY="31.2">
+            <path
+                android:fillColor="#E6D8BB"
+                android:pathData="M1.6,0 H12 A1.6,1.6 0 0 1 13.6,1.6 V12 A1.6,1.6 0 0 1 12,13.6 H1.6 A1.6,1.6 0 0 1 0,12 V1.6 A1.6,1.6 0 0 1 1.6,0 Z" />
+        </group>
+        <group android:translateX="47.2" android:translateY="47.2">
+            <path
+                android:fillColor="#6B7368"
+                android:pathData="M1.6,0 H12 A1.6,1.6 0 0 1 13.6,1.6 V12 A1.6,1.6 0 0 1 12,13.6 H1.6 A1.6,1.6 0 0 1 0,12 V1.6 A1.6,1.6 0 0 1 1.6,0 Z" />
+        </group>
+        <group android:translateX="47.2" android:translateY="63.2">
+            <path
+                android:fillColor="#CE7246"
+                android:pathData="M1.6,0 H12 A1.6,1.6 0 0 1 13.6,1.6 V12 A1.6,1.6 0 0 1 12,13.6 H1.6 A1.6,1.6 0 0 1 0,12 V1.6 A1.6,1.6 0 0 1 1.6,0 Z" />
+        </group>
+    </group>
+</vector>
