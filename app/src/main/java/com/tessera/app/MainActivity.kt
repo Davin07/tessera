@@ -1,10 +1,12 @@
 package com.tessera.app
 
+import android.content.Intent
 import android.content.res.Configuration
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.lifecycle.lifecycleScope
 import com.tessera.app.data.TesseraStore
 import com.tessera.app.ui.TesseraApp
@@ -15,9 +17,17 @@ import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 
+    /**
+     * Ticks when something asks for the week through this activity, so the
+     * shell can close a ritual or a sheet that was left open. The widget's
+     * click is one such request; the app's own icon is not.
+     */
+    private val openHome = mutableIntStateOf(0)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        if (intent?.action == ACTION_OPEN_HOME) openHome.intValue++
         val store = TesseraStore(applicationContext)
         // Warm the store while the window is still being laid out: the first
         // composition then has data instead of waiting for a disk read.
@@ -31,9 +41,20 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             TesseraTheme {
-                TesseraApp(store)
+                TesseraApp(store, openHome = openHome.intValue)
             }
         }
+    }
+
+    /**
+     * A widget tap while the app is alive lands here rather than on a second
+     * copy of the shell: the activity is single-top, so the launcher's intent
+     * arrives as this callback.
+     */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.action == ACTION_OPEN_HOME) openHome.intValue++
     }
 
     /**
@@ -51,5 +72,10 @@ class MainActivity : ComponentActivity() {
             prefs.edit().putBoolean("night", night).apply()
             lifecycleScope.launch { refreshTesseraWidgets(applicationContext) }
         }
+    }
+
+    companion object {
+        /** The widget opens the week, not wherever the last visit stopped. */
+        const val ACTION_OPEN_HOME = "com.tessera.app.OPEN_HOME"
     }
 }

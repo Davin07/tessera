@@ -1,5 +1,6 @@
 package com.tessera.app.widget
 
+import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
@@ -24,8 +25,8 @@ import androidx.glance.Image
 import androidx.glance.ImageProvider
 import androidx.glance.LocalContext
 import androidx.glance.LocalSize
-import androidx.glance.action.actionStartActivity
 import androidx.glance.action.clickable
+import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
@@ -84,14 +85,15 @@ private fun widgetRange(start: LocalDate, end: LocalDate): String =
  * flag and every text style is built with it.
  */
 private class WidgetPalette(val dark: Boolean) {
-    // Day and night are handed to the launcher as a pair, not sampled when
-    // the widget is composed: the card's background flips the moment the
-    // system theme does, and a text colour resolved a composition earlier
-    // stayed behind (a near-black week number on a night card).
-    val ink = ColorProvider(resId = R.color.widget_ink)
-    val soft = ColorProvider(resId = R.color.widget_soft)
-    val accent = ColorProvider(resId = R.color.widget_accent)
-    val track = ColorProvider(resId = R.color.widget_track)
+    // Every colour is baked from the same night flag as the card and the
+    // strip bitmap. Handing the text to resource ids let the launcher
+    // re-resolve it on a theme switch while the baked card stayed put, so a
+    // widget could sit half light and half night; as a snapshot it is one
+    // theme or the other until it is composed again.
+    val ink = ColorProvider(Color(if (dark) 0xFFEDEAE0 else 0xFF141815))
+    val soft = ColorProvider(Color(if (dark) 0xFF9DA59B else 0xFF5F665F))
+    val accent = ColorProvider(Color(if (dark) 0xFFD88A5A else 0xFFA64A2A))
+    val track = ColorProvider(Color(if (dark) 0xFF303830 else 0xFFD4D3C8))
 
     val weekMedium = TextStyle(
         color = ink,
@@ -115,6 +117,45 @@ private class WidgetPalette(val dark: Boolean) {
 
 private val LocalWidgetPalette = staticCompositionLocalOf { WidgetPalette(dark = false) }
 
+/**
+ * A running process hears the system theme change here. Manifest receivers
+ * stopped seeing CONFIGURATION_CHANGED on modern Android, so the widget used
+ * to keep the previous theme until the app was opened; with a callback on
+ * the application it re-composes as soon as the night flag moves, while the
+ * process is alive.
+ */
+private object NightWatcher : ComponentCallbacks2 {
+    private var app: Context? = null
+    private var lastNight: Boolean? = null
+
+    fun install(context: Context, night: Boolean) {
+        app = context.applicationContext
+        if (lastNight != null) {
+            lastNight = night
+            return
+        }
+        lastNight = night
+        context.applicationContext.registerComponentCallbacks(this)
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        val context = app ?: return
+        val night = (newConfig.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+            Configuration.UI_MODE_NIGHT_YES
+        if (night == lastNight) return
+        lastNight = night
+        CoroutineScope(Dispatchers.Default).launch {
+            // Compose once the process has actually taken the new
+            // configuration, not in the frame the broadcast arrives.
+            delay(250)
+            TesseraWidget().updateAll(context)
+        }
+    }
+
+    override fun onLowMemory() {}
+    override fun onTrimMemory(level: Int) {}
+}
+
 private fun Context.isNight(): Boolean {
     val mode = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
     return mode == Configuration.UI_MODE_NIGHT_YES
@@ -136,9 +177,11 @@ class TesseraWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val settings = TesseraStore(context).settings.first()
+        NightWatcher.install(context, context.isNight())
         provideContent {
+            val dark = LocalContext.current.isNight()
             CompositionLocalProvider(
-                LocalWidgetPalette provides WidgetPalette(LocalContext.current.isNight()),
+                LocalWidgetPalette provides WidgetPalette(dark),
             ) {
                 TesseraWidgetContent(settings)
             }
@@ -184,6 +227,7 @@ suspend fun refreshTesseraWidgets(context: Context) {
 
 @Composable
 private fun TesseraWidgetContent(settings: TesseraSettings) {
+    val context = LocalContext.current
     val medium = LocalSize.current.width >= 200.dp
     val wp = LocalWidgetPalette.current
     Box(
@@ -194,7 +238,14 @@ private fun TesseraWidgetContent(settings: TesseraSettings) {
                     if (wp.dark) R.drawable.widget_bg_card else R.drawable.widget_bg_paper,
                 ),
             )
-            .clickable(actionStartActivity<MainActivity>())
+            .clickable(
+                actionStartActivity(
+                    Intent(context, MainActivity::class.java).apply {
+                        action = MainActivity.ACTION_OPEN_HOME
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                    },
+                ),
+            )
             .padding(14.dp),
     ) {
         val dob = settings.dob
@@ -430,11 +481,19 @@ private fun yearTilesBitmap(
     // sat within two levels of each other and the strip read as one mass.
     val lived = android.graphics.Color.parseColor(if (dark) "#D6CFBC" else "#141815")
     val accent = android.graphics.Color.parseColor(if (dark) "#D88A5A" else "#A64A2A")
+    // A painting is paint on paper in both themes, the same sheet the app's
+    // grids give it: pigment multiplied into near-black paper disappears, so
+    // a painted week on the night card would read as a hole in the strip.
+    val paintingPaper = android.graphics.Color.parseColor(if (dark) "#F4F1E7" else "#F8F6EF")
+    val paintingInk = android.graphics.Color.parseColor(if (dark) "#EDEAE0" else "#141815")
     // Future weeks on a night card: #3A423A sat about 2:1 against the
     // card and read as a hole. A tile still to come must read as a tile.
     val future = android.graphics.Color.parseColor(if (dark) "#414941" else "#A9A292")
     val radius = tile * 0.15f
     val bitmapPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { isFilterBitmap = true }
+    // The strip's tiles are rounded; a painting has to be cut to the same
+    // shape, not laid on as a square.
+    val clip = android.graphics.Path()
 
     for (row in 0 until rows) {
         for (col in 0 until columns) {
@@ -447,10 +506,7 @@ private fun yearTilesBitmap(
             val rect = RectF(left, top, left + tile, top + tile)
             val colour = reflection?.colourArgb?.toInt()
             val painted = reflection?.painting?.let {
-                PaintRenderer.bitmap(it, tile.toInt(), paper, ink)
-            }
-            if (painted != null) {
-                canvas.drawBitmap(painted, null, rect, bitmapPaint)
+                PaintRenderer.bitmap(it, tile.toInt(), paintingPaper, paintingInk)
             }
             fill.color = when {
                 colour != null -> colour
@@ -461,7 +517,19 @@ private fun yearTilesBitmap(
                 index0 < status.currentIndex0 -> lived
                 else -> future
             }
-            if (painted == null) canvas.drawRoundRect(rect, radius, radius, fill)
+            // The tile is laid down first and the painting sits on it. A
+            // bitmap is a coat, not the tile: if it ever arrives without
+            // pigment, the week must still read as the colour it carries
+            // rather than as a hole in the card.
+            canvas.drawRoundRect(rect, radius, radius, fill)
+            if (painted != null) {
+                clip.reset()
+                clip.addRoundRect(rect, radius, radius, android.graphics.Path.Direction.CW)
+                canvas.save()
+                canvas.clipPath(clip)
+                canvas.drawBitmap(painted, null, rect, bitmapPaint)
+                canvas.restore()
+            }
             if (index0 == status.currentIndex0) {
                 fill.style = Paint.Style.STROKE
                 fill.strokeWidth = tile * 0.075f

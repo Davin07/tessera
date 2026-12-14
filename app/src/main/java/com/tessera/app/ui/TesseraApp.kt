@@ -82,7 +82,7 @@ import java.time.LocalDate
 internal val LifespanOptions = listOf(80, 85, 90, 100)
 
 @Composable
-fun TesseraApp(store: TesseraStore) {
+fun TesseraApp(store: TesseraStore, openHome: Int = 0) {
     val settingsFlow = remember(store) {
         store.settings.map<TesseraSettings, TesseraSettings?> { it }
     }
@@ -143,6 +143,7 @@ fun TesseraApp(store: TesseraStore) {
                     store = store,
                     drafts = draftStore,
                     startOnReflect = openReflect,
+                    openHome = openHome,
                 )
             }
         }
@@ -201,6 +202,7 @@ private fun MainScreen(
     store: TesseraStore,
     drafts: TesseraDrafts,
     startOnReflect: Boolean,
+    openHome: Int = 0,
 ) {
     val dob = settings.dob ?: return
     val context = LocalContext.current
@@ -249,6 +251,23 @@ private fun MainScreen(
         reflectTarget = index0
     }
 
+    // The widget is a request for this week: opening the app from it lands
+    // on the week, not wherever the last visit stopped. A ritual left open
+    // under the launcher would otherwise reappear as if it had been asked
+    // for, and its draft already lives in the drafts store.
+    LaunchedEffect(openHome) {
+        if (openHome > 0) {
+            tab = 0
+            sheetIndex = null
+            yearSheetRow = null
+            reflectTarget = null
+        }
+    }
+
+    // Back walks out the way it walked in: a sheet first, then a secondary
+    // tab returns to the week, and only the week closes the app. Registered
+    // before the sheets so the last enabled handler (a sheet) wins.
+    BackHandler(enabled = tab != 0) { tab = 0 }
     BackHandler(enabled = sheetIndex != null) { sheetIndex = null }
     BackHandler(enabled = yearSheetRow != null) { yearSheetRow = null }
 

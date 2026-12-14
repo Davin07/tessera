@@ -213,8 +213,11 @@ internal fun ReflectScreen(
         resetNonce++
     }
 
+    // Placed is the end of the ritual: back closes it rather than returning
+    // to a wash that is already on the paper. "Change the tile" is the way
+    // back in, and it is offered on the placed screen.
     BackHandler {
-        if (step > 0) step-- else onClose()
+        if (step == 2) onClose() else if (step > 0) step-- else onClose()
     }
 
     PaperBackdrop(Modifier.fillMaxSize()) {
@@ -231,13 +234,15 @@ internal fun ReflectScreen(
                     .padding(horizontal = 8.dp),
             ) {
                 TextButton(
-                    onClick = { if (step > 0) step-- else onClose() },
+                    onClick = {
+                        if (step == 2) onClose() else if (step > 0) step-- else onClose()
+                    },
                     modifier = Modifier
                         .heightIn(min = 48.dp)
                         .align(Alignment.CenterStart),
                 ) {
                     Text(
-                        if (step > 0) "Back" else "Close",
+                        if (step == 1) "Back" else "Close",
                         style = MaterialTheme.typography.labelLarge,
                         color = TesseraColors.soft,
                     )

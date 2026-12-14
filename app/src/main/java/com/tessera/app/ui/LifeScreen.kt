@@ -224,7 +224,7 @@ internal fun LifeScreen(
                                             tileW.toInt().coerceAtLeast(1),
                                             tileH.toInt().coerceAtLeast(1),
                                         ),
-                                        filterQuality = FilterQuality.Low,
+                                        filterQuality = FilterQuality.Medium,
                                     )
                                 } else {
                                     drawRoundRect(

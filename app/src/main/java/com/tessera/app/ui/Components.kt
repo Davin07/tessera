@@ -574,7 +574,7 @@ internal fun WeekTile(
                                     srcSize = IntSize(bitmap.width, bitmap.height),
                                     dstOffset = IntOffset.Zero,
                                     dstSize = IntSize(size.width.toInt(), size.height.toInt()),
-                                    filterQuality = FilterQuality.Low,
+                                    filterQuality = FilterQuality.Medium,
                                 )
                             }
                         }

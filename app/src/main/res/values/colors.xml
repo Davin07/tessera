@@ -3,10 +3,4 @@
     <color name="paper">#EFEDE5</color>
     <color name="ink">#141815</color>
     <color name="ic_launcher_background">#101412</color>
-    <!-- The widget hands these to the launcher by id, so the text follows
-         the quick-settings theme even when the widget was composed earlier. -->
-    <color name="widget_ink">#141815</color>
-    <color name="widget_soft">#5F665F</color>
-    <color name="widget_accent">#A64A2A</color>
-    <color name="widget_track">#D4D3C8</color>
 </resources>
