@@ -127,7 +127,7 @@ Signing is opt-in and never committed:
    Without a properties file the same task succeeds and writes an unsigned
    APK.
 
-The signed `0.1.0` APK is attached to the
+The signed `0.1.1` APK is attached to the
 [releases](https://github.com/Davin07/tessera/releases) page. It is signed
 with the certificate whose SHA-256 is
 `05:B5:DA:F4:20:F0:9E:2A:4A:F9:DE:A0:34:E3:86:BF:4B:94:9E:AC:2D:1D:26:E2:69:AE:7D:64:3D:3B:AF:14`
