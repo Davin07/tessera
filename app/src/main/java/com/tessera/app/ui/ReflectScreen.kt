@@ -67,7 +67,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.tessera.app.core.Coverage
 import com.tessera.app.core.LifeCalendar
 import com.tessera.app.core.LifeStatus
 import com.tessera.app.core.Painting
@@ -115,16 +114,14 @@ internal fun ReflectScreen(
     // A painting read back from storage knows how much of the paper it has
     // already covered. The bar has to show that, or the person is told to
     // paint a tile that is standing in front of them.
+    // The bar and the place button follow the paper, not the stroke paths:
+    // the tile lays the resumed strokes down and measures its own pigment,
+    // so a tile that was left at 96% opens at 96% and one left full opens
+    // ready to place. A placed tile is already complete until "start again".
     val coverage = remember(target) {
-        mutableFloatStateOf(
-            if (existing?.colourArgb != null) 1f
-            else Coverage.fraction(draft?.painting?.strokes.orEmpty()),
-        )
+        mutableFloatStateOf(if (existing?.colourArgb != null) 1f else 0f)
     }
-    var complete by remember(target) {
-        val resumed = Coverage.fraction(draft?.painting?.strokes.orEmpty())
-        mutableStateOf(existing?.colourArgb != null || resumed >= COLOUR_THRESHOLD)
-    }
+    var complete by remember(target) { mutableStateOf(existing?.colourArgb != null) }
     var painting by remember(target) { mutableStateOf(existing?.painting) }
     // The painting in progress is not screen state. Every lift used to write
     // it back, which recomposed the whole page in the frame that also had to
@@ -147,14 +144,11 @@ internal fun ReflectScreen(
         if (draftTaken || inFlight.value != null || coverage.floatValue > 0f) {
             return@LaunchedEffect
         }
-        val resumed = Coverage.fraction(resume.strokes)
-        if (resumed <= 0f) return@LaunchedEffect
+        if (resume.strokes.isEmpty()) return@LaunchedEffect
         draftTaken = true
         if (moods.isEmpty()) moods = draft.moods
         painting = resume
         inFlight.value = resume
-        coverage.floatValue = resumed
-        if (resumed >= COLOUR_THRESHOLD) complete = true
         resetNonce++
     }
     var brushIndex by remember(target) { mutableIntStateOf(0) }
@@ -331,7 +325,7 @@ internal fun ReflectScreen(
                                 resetNonce = resetNonce,
                                 onCoverage = { value ->
                                     coverage.floatValue = value
-                                    if (!complete && value >= COLOUR_THRESHOLD) complete = true
+                                    complete = value >= COLOUR_THRESHOLD
                                 },
                                 onStartAgain = ::startAgain,
                                 onFill = {

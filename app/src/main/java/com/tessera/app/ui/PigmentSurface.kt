@@ -34,6 +34,9 @@ import kotlin.math.sqrt
  * settles into the tooth of the paper. That is why several sweeps read as
  * one wash instead of a stack of bands.
  */
+/** Colour distance from bare paper at which a pixel reads as painted. */
+private const val PAINTED_DELTA = 24
+
 internal class PigmentSurface(
     /** Width of the density grid; the bitmap is this square. */
     val side: Int,
@@ -594,29 +597,44 @@ internal class PigmentSurface(
     fun cellCoverage(grid: Int): BooleanArray {
         val out = BooleanArray(grid * grid)
         val cell = side / grid
-        if (cell < 3) return out
-        val centre = cell / 2
+        if (cell < 4) return out
+        val pr = (paperArgb shr 16) and 0xFF
+        val pg = (paperArgb shr 8) and 0xFF
+        val pb = paperArgb and 0xFF
+        // Each cell is judged on a 4 by 4 lattice across its own area, not
+        // at its centre alone: a cell used to count the moment one speck of
+        // pigment touched its middle, so a stroke that grazed a row of cells
+        // reported 100% while a bare band of paper was still staring at the
+        // painter. A cell now counts only when three quarters of it carry
+        // pigment, judged by the colour the paper shows (the same LUT every
+        // grid draws with), so a faint fringe does not claim a cell either.
         for (gy in 0 until grid) {
             for (gx in 0 until grid) {
-                val x = (gx * cell + centre - 1).coerceIn(0, side - 3)
-                val y = (gy * cell + centre - 1).coerceIn(0, side - 3)
-                // A cell is painted once pigment, not paper, is on it. A
-                // single speck does not count; a pale wash does.
                 var inked = 0
-                for (py in 0 until 3) {
-                    for (px in 0 until 3) {
-                        val at = ((y + py) * side + x + px) * 3
-                        val sum = (density[at].toInt() and 0xFF) +
-                            (density[at + 1].toInt() and 0xFF) +
-                            (density[at + 2].toInt() and 0xFF)
-                        if (sum >= 30) inked++
+                for (sy in 0 until 4) {
+                    val y = (gy * cell + ((sy * 2 + 1) * cell) / 8).coerceIn(0, side - 1)
+                    for (sx in 0 until 4) {
+                        val x = (gx * cell + ((sx * 2 + 1) * cell) / 8).coerceIn(0, side - 1)
+                        val at = (y * side + x) * 3
+                        val dr = abs(
+                            (rLut[density[at].toInt() and 0xFF].toInt() and 0xFF) - pr,
+                        )
+                        val dg = abs(
+                            (gLut[density[at + 1].toInt() and 0xFF].toInt() and 0xFF) - pg,
+                        )
+                        val db = abs(
+                            (bLut[density[at + 2].toInt() and 0xFF].toInt() and 0xFF) - pb,
+                        )
+                        if (dr + dg + db >= PAINTED_DELTA) inked++
                     }
                 }
-                out[gy * grid + gx] = inked >= 2
+                out[gy * grid + gx] = inked >= 12
             }
         }
         return out
     }
+
+
 
     /**
      * The brush's footprint: one stroked band whose edge is the paper's

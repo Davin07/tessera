@@ -52,13 +52,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.tessera.app.core.BrushStroke
-import com.tessera.app.core.Coverage
 import com.tessera.app.core.Painting
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
-private const val GRID = com.tessera.app.core.Coverage.GRID
+private const val GRID = 22
 
 /** Wet paper is still moving: the wash mixes while it is this fresh. */
 private const val DRY_AFTER_MS = 3_600L
@@ -154,24 +153,31 @@ internal fun WashTile(
     var paperWet by remember { mutableStateOf(false) }
     var touchedAt by remember { mutableLongStateOf(0L) }
 
-    // A page that is opened again starts from the cells the painting already
-    // covered. Beginning empty meant the first new stroke reported the bar
-    // from nothing and a tile 94% done fell back to 15%.
-    val seeded = remember(resetKey) {
-        val resumed = initial?.strokes.orEmpty()
-        if (resumed.isEmpty()) null else Coverage.cells(resumed)
-    }
-    val covered = remember(resetKey) { seeded?.copyOf() ?: BooleanArray(GRID * GRID) }
-    var coveredCount by remember(resetKey) { mutableIntStateOf(covered.count { it }) }
-    var coverage by remember(resetKey) {
-        mutableFloatStateOf(
-            if (complete) 1f else covered.count { it }.toFloat() / covered.size,
-        )
-    }
-    var reported by remember(resetKey) {
-        mutableIntStateOf(
-            if (complete) 100 else (covered.count { it } * 100f / covered.size).toInt(),
-        )
+    // What the paper actually carries, cell by cell. There is no geometric
+    // guess here: a cell is painted when pigment is on it, and the only
+    // place that is known is the surface. A reopened page is measured when
+    // its strokes are laid down, and every lift re-measures.
+    val covered = remember(resetKey) { BooleanArray(GRID * GRID) }
+    var coveredCount by remember(resetKey) { mutableIntStateOf(0) }
+    var coverage by remember(resetKey) { mutableFloatStateOf(if (complete) 1f else 0f) }
+    var reported by remember(resetKey) { mutableIntStateOf(if (complete) 100 else 0) }
+
+    fun syncFromPaper() {
+        val cells = surface.cellCoverage(GRID)
+        var count = 0
+        for (i in cells.indices) {
+            covered[i] = cells[i]
+            if (cells[i]) count++
+        }
+        if (count == coveredCount) return
+        coveredCount = count
+        val next = count.toFloat() / covered.size
+        coverage = next
+        val percent = (next * 100).toInt()
+        if (percent != reported) {
+            reported = percent
+            onCoverage(next)
+        }
     }
 
     // A reopened week is laid down once, here, and the bar is then read
@@ -183,23 +189,10 @@ internal fun WashTile(
         strokes.forEach { surface.addStroke(it, Paint.strength(it.wet)) }
         if (strokes.isNotEmpty()) {
             surfaceRevision++
-            val cells = surface.cellCoverage(GRID)
-            var added = 0
-            for (i in cells.indices) {
-                if (!covered[i] && cells[i]) {
-                    covered[i] = true
-                    added++
-                }
-            }
-            if (added > 0) {
-                coveredCount += added
-                val next = coveredCount.toFloat() / covered.size
-                if (next > coverage) {
-                    coverage = next
-                    reported = (next * 100).toInt()
-                    onCoverage(next)
-                }
-            }
+            syncFromPaper()
+        } else {
+            covered.fill(false)
+            coveredCount = 0
         }
     }
 
@@ -309,62 +302,12 @@ internal fun WashTile(
                     val down = awaitFirstDown(requireUnconsumed = false)
                     val w = size.width.toFloat()
                     val h = size.height.toFloat()
-                    val coverPx = size.width * BrushEngine.COVER_FRACTION
-                    val coverSq = coverPx * coverPx
-                    val cellW = w / GRID
-                    val cellH = h / GRID
 
                     // The paper was wet or dry on arrival; that decides
                     // whether this stroke mixes or glazes.
                     val strokeWet = paperWet
                     paperWet = true
                     touchedAt = SystemClock.elapsedRealtime()
-
-                    fun mark(x: Float, y: Float) {
-                        val minX = ((x - coverPx) / cellW).toInt().coerceIn(0, GRID - 1)
-                        val maxX = ((x + coverPx) / cellW).toInt().coerceIn(0, GRID - 1)
-                        val minY = ((y - coverPx) / cellH).toInt().coerceIn(0, GRID - 1)
-                        val maxY = ((y + coverPx) / cellH).toInt().coerceIn(0, GRID - 1)
-                        var added = 0
-                        for (gy in minY..maxY) {
-                            val dy = (gy + 0.5f) * cellH - y
-                            for (gx in minX..maxX) {
-                                val dx = (gx + 0.5f) * cellW - x
-                                if (dx * dx + dy * dy <= coverSq) {
-                                    val key = gy * GRID + gx
-                                    if (!covered[key]) {
-                                        covered[key] = true
-                                        added++
-                                    }
-                                }
-                            }
-                        }
-                        if (added > 0) {
-                            coveredCount += added
-                            val next = coveredCount.toFloat() / covered.size
-                            if (next > coverage) {
-                                coverage = next
-                                val percent = (next * 100).toInt()
-                                if (percent != reported) {
-                                    reported = percent
-                                    onCoverage(next)
-                                }
-                            }
-                        }
-                    }
-
-                    // A fast swipe reports two points; the water between them
-                    // still counts, so the stroke is sampled along its length.
-                    fun markAlong(fromX: Float, fromY: Float, toX: Float, toY: Float) {
-                        val dx = toX - fromX
-                        val dy = toY - fromY
-                        val steps = (sqrt(dx * dx + dy * dy) / (coverPx * 0.35f))
-                            .toInt()
-                            .coerceIn(1, 128)
-                        for (step in 1..steps) {
-                            mark(fromX + dx * step / steps, fromY + dy * step / steps)
-                        }
-                    }
 
                     var previousX = down.position.x
                     var previousY = down.position.y
@@ -377,7 +320,6 @@ internal fun WashTile(
                     try {
                         pressing = true
                         down.consume()
-                        mark(previousX, previousY)
                         while (true) {
                             val event = awaitPointerEvent()
                             val change = event.changes.firstOrNull { it.id == down.id } ?: break
@@ -415,7 +357,6 @@ internal fun WashTile(
                                     }
                                     renderLive()
                                 }
-                                markAlong(previousX, previousY, x, y)
                                 previousX = x
                                 previousY = y
                             }
@@ -436,26 +377,7 @@ internal fun WashTile(
                         // frame it stays on the paper.
                         surface.addStroke(stroke, Paint.strength(stroke.wet))
                         surfaceRevision++
-                        val cells = surface.cellCoverage(GRID)
-                        var added = 0
-                        for (i in cells.indices) {
-                            if (!covered[i] && cells[i]) {
-                                covered[i] = true
-                                added++
-                            }
-                        }
-                        if (added > 0) {
-                            coveredCount += added
-                            val next = coveredCount.toFloat() / covered.size
-                            if (next > coverage) {
-                                coverage = next
-                                val percent = (next * 100).toInt()
-                                if (percent != reported) {
-                                    reported = percent
-                                    onCoverage(next)
-                                }
-                            }
-                        }
+                        syncFromPaper()
                         val encoded = Painting.of(strokes.toList())
                         onPaintingChanged(encoded)
                     }
